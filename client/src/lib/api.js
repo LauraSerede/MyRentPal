@@ -4,4 +4,5 @@
 export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
 // Turns a server path such as /uploads/abc.jpg into a URL the browser can load.
-export const assetUrl = (path) => `${API_URL}${path}`
+// Full addresses (Cloudinary uploads in production) are already loadable, so pass them through.
+export const assetUrl = (path) => (/^https?:\/\//.test(path) ? path : `${API_URL}${path}`)

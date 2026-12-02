@@ -5,8 +5,10 @@ import App from './App.jsx'
 import './index.css'
 import axios from 'axios'
 import { API_URL } from './lib/api'
+import { setUpServerWakeUp } from './lib/wakeServer'
 
 axios.defaults.baseURL = API_URL
+setUpServerWakeUp()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

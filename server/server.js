@@ -1,8 +1,9 @@
 // server/server.js
 
 // 1. Imports
+// Load .env before anything else: some modules (uploads, demo mode) read settings when imported.
+require('dotenv').config();
 const express = require('express');
-const dotenv = require('dotenv');
 const cors = require('cors');
 const path = require('path');
 const connectDB = require('./config/db');
@@ -16,21 +17,28 @@ const maintenanceRoutes   = require('./routes/maintenanceRoutes');
 const { startReceiptCron } = require('./services/receiptCron');
 const { backfillAccountNumbers } = require('./services/accountNumber');
 const RentalApplication = require('./models/rentalApplicationModel');
+const { startDemoMode } = require('./services/demo');
 
-// 2. Environment Config and Database Connection
-dotenv.config();
-connectDB().then(() =>
+// 2. Database Connection
+connectDB().then(() => {
   backfillAccountNumbers(RentalApplication).catch((err) =>
     console.error('[Accounts] Backfill failed:', err.message)
-  )
-);
+  );
+  startDemoMode(); // only does anything when DEMO_MODE=true
+});
 
 // 3. Initialize Express App
 const app = express(); // <-- CREATE THE APP FIRST!
 
 // 4. Middleware Setup
 // IMPORTANT: These should come BEFORE your routes are defined.
-app.use(cors()); // Allows your frontend to talk to your backend
+// CLIENT_URL lists the sites allowed to call this API (comma-separated), e.g. the Vercel
+// address. Left unset in development, any origin is allowed.
+const allowedOrigins = (process.env.CLIENT_URL || '')
+  .split(',')
+  .map((url) => url.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+app.use(cors(allowedOrigins.length ? { origin: allowedOrigins } : undefined));
 app.use(express.json()); // Allows your app to accept JSON data in request bodies
 
 // Serve uploaded images as static files

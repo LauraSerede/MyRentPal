@@ -1,0 +1,43 @@
+# Render Blueprint for the MyRentPal API (see DEPLOY.md).
+# Values marked `sync: false` are secrets: Render asks for them when you create the service.
+services:
+  - type: web
+    name: myrentpal-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URL
+        sync: false
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: DEMO_MODE
+        value: "true"
+      - key: MPESA_ENV
+        value: sandbox
+      - key: MPESA_CONSUMER_KEY
+        sync: false
+      - key: MPESA_CONSUMER_SECRET
+        sync: false
+      - key: MPESA_SHORTCODE
+        value: "174379"
+      - key: MPESA_PASSKEY
+        value: bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919
+      - key: MPESA_CALLBACK_URL
+        sync: false
+      - key: MPESA_PUBLIC_URL
+        sync: false
+      - key: MPESA_CALLBACK_SECRET
+        generateValue: true
+      - key: MPESA_DEV_SIMULATOR
+        value: "true"

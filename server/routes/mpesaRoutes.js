@@ -12,6 +12,7 @@ const Property  = require('../models/propertyModel');
 const User      = require('../models/userModel');
 const RentalApp = require('../models/rentalApplicationModel');
 const { sendWhatsApp } = require('../services/whatsapp');
+const { isDemoMode, SANDBOX_TEST_MSISDN } = require('../services/demo');
 
 // ── POST /api/mpesa/stkpush ──────────────────────────────────────────────────
 // Tenant initiates a rent payment — triggers M-Pesa STK Push to their phone
@@ -32,9 +33,16 @@ router.post('/stkpush', protect, async (req, res) => {
   const property = await Property.findById(propertyId);
   if (!property) return res.status(404).json({ message: 'Property not found' });
 
+  // The public demo lets anyone sign up, and Daraja's sandbox sends STK prompts to real
+  // phones. In demo mode every push goes to Safaricom's sandbox test number instead, so a
+  // visitor can't put a stranger's number on their profile and spam them with PIN prompts.
+  const phone = isDemoMode()
+    ? SANDBOX_TEST_MSISDN
+    : tenant.phone.replace(/\D/g, '').replace(/^0/, '254');
+
   try {
     const result = await stkPush({
-      phone:       tenant.phone.replace(/\D/g, '').replace(/^0/, '254'),
+      phone,
       amount,
       reference:   `RENT-${propertyId.toString().slice(-6)}`,
       description: 'Rent Payment',

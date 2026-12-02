@@ -19,6 +19,11 @@ const protect = async (req, res, next) => {
       // Attach the user (without the password) to the request object
       req.user = await User.findById(decoded.id).select('-password');
 
+      // A valid token for a deleted account must not get through: routes read req.user.role.
+      if (!req.user) {
+        return res.status(401).json({ message: 'Not authorized, account no longer exists' });
+      }
+
       next(); // Token is valid — move on to the route handler
     } catch (error) {
       console.error(error.message);
