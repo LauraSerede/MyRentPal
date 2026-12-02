@@ -57,21 +57,12 @@ function HomePage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease: 'easeOut' }}
         >
-          <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold text-white leading-tight tracking-tight mb-5 drop-shadow-lg">
-            A Better Life Starts<br />with the Right Home
+          <h1 className="font-display text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-semibold text-white leading-[1.05] tracking-tight mb-5 drop-shadow-lg">
+            Find your next home.<br />Pay rent without the paperwork.
           </h1>
-          <p className="text-white/75 text-base sm:text-xl mb-8 drop-shadow">
-            Discover verified rentals across Kenya with{' '}
-            <span className="text-[#d4a843] font-semibold">MyRentPal</span>.
+          <p className="text-white/85 text-base sm:text-xl drop-shadow max-w-2xl mx-auto">
+            Browse homes from local landlords, apply in a few taps, and pay through M-Pesa with an SMS receipt every time.
           </p>
-          <Link to="/properties">
-            <Button
-              size="lg"
-              className="rounded-full px-8 bg-white text-[#2c1a0e] hover:bg-white/90 font-semibold shadow-lg text-base"
-            >
-              Explore Properties
-            </Button>
-          </Link>
         </motion.div>
 
         {/* Floating search bar */}
@@ -142,9 +133,9 @@ function HomePage() {
           </div>
           <button
             type="submit"
-            className="bg-[#2c1a0e] text-white px-7 py-4 text-sm font-semibold hover:bg-[#7c4a1e] transition-colors sm:rounded-none rounded-b-2xl"
+            className="bg-[#5A3418] text-white px-7 py-4 text-sm font-semibold hover:bg-[#4A2A12] transition-colors sm:rounded-none rounded-b-2xl"
           >
-            Find Properties
+            Search homes
           </button>
         </motion.form>
       </section>
@@ -160,8 +151,8 @@ function HomePage() {
         <motion.div variants={fadeUp}>
         <Card>
           <CardContent className="pt-6 text-center">
-            <Search className="h-10 w-10 text-[#7c4a1e] mx-auto mb-3" />
-            <h3 className="font-semibold text-lg mb-1">Browse Listings</h3>
+            <Search className="h-10 w-10 text-[#5A3418] mx-auto mb-3" />
+            <h3 className="font-display font-semibold text-xl mb-1">Browse Listings</h3>
             <p className="text-muted-foreground text-sm">Filter by city, type, and budget to find the perfect place.</p>
           </CardContent>
         </Card>
@@ -169,8 +160,8 @@ function HomePage() {
         <motion.div variants={fadeUp}>
         <Card>
           <CardContent className="pt-6 text-center">
-            <ShieldCheck className="h-10 w-10 text-[#7c4a1e] mx-auto mb-3" />
-            <h3 className="font-semibold text-lg mb-1">Apply Instantly</h3>
+            <ShieldCheck className="h-10 w-10 text-[#5A3418] mx-auto mb-3" />
+            <h3 className="font-display font-semibold text-xl mb-1">Apply Instantly</h3>
             <p className="text-muted-foreground text-sm">Submit rental applications directly to landlords in seconds.</p>
           </CardContent>
         </Card>
@@ -178,8 +169,8 @@ function HomePage() {
         <motion.div variants={fadeUp}>
         <Card>
           <CardContent className="pt-6 text-center">
-            <Users className="h-10 w-10 text-[#7c4a1e] mx-auto mb-3" />
-            <h3 className="font-semibold text-lg mb-1">Manage Everything</h3>
+            <Users className="h-10 w-10 text-[#5A3418] mx-auto mb-3" />
+            <h3 className="font-display font-semibold text-xl mb-1">Manage Everything</h3>
             <p className="text-muted-foreground text-sm">Landlords and tenants each get a role-specific dashboard.</p>
           </CardContent>
         </Card>
@@ -194,12 +185,12 @@ function HomePage() {
         whileInView="show"
         viewport={{ once: true, amount: 0.3 }}
       >
-        <div className="rounded-2xl bg-[#2c1a0e] text-white text-center py-14 px-6">
-          <Building2 className="h-12 w-12 text-[#d4a843] mx-auto mb-4" />
-          <h2 className="text-3xl font-bold mb-2">Are you a landlord?</h2>
-          <p className="text-white/60 mb-6">List your properties and start receiving tenant applications today.</p>
+        <div className="rounded-2xl bg-[#2E1C10] text-white text-center py-14 px-6">
+          <Building2 className="h-12 w-12 text-[#D9A441] mx-auto mb-4" />
+          <h2 className="font-display text-4xl font-semibold mb-3">Rent shows up the moment it's paid.</h2>
+          <p className="text-[#D8CBBB] mb-6 max-w-xl mx-auto">Each unit gets its own Paybill account number. Payments are matched to the right tenant automatically, and every tenant gets an SMS receipt.</p>
           <Link to="/register">
-            <Button size="lg" className="bg-[#d4a843] hover:bg-[#d4a843]/90 text-[#2c1a0e] font-semibold rounded-full px-8">
+            <Button size="lg" className="bg-[#D9A441] hover:bg-[#D9A441]/90 text-[#2E1C10] font-semibold rounded-full px-8">
               List a Property
             </Button>
           </Link>

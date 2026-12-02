@@ -4,32 +4,33 @@
 
 @layer base {
   :root {
-    --background: 37 33% 96%;
-    --foreground: 26 40% 10%;
+    /* Warm, modernised palette: cream ground, deep brown, gold accent */
+    --background: 37 42% 94%;
+    --foreground: 25 45% 11%;
 
     --card: 0 0% 100%;
-    --card-foreground: 26 40% 10%;
+    --card-foreground: 25 45% 11%;
 
-    --border: 37 20% 86%;
-    --input: 37 20% 86%;
-    --ring: 26 61% 30%;
+    --border: 35 32% 87%;
+    --input: 35 32% 84%;
+    --ring: 25 58% 22%;
 
-    --primary: 26 61% 30%;
+    --primary: 25 58% 22%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 37 25% 92%;
-    --secondary-foreground: 26 40% 10%;
+    --secondary: 36 38% 90%;
+    --secondary-foreground: 25 45% 11%;
 
-    --muted: 37 25% 92%;
-    --muted-foreground: 215 10% 45%;
+    --muted: 36 38% 90%;
+    --muted-foreground: 27 16% 36%;
 
-    --accent: 42 63% 55%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 36 47% 90%;
+    --accent-foreground: 25 45% 11%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 72% 45%;
     --destructive-foreground: 0 0% 100%;
 
-    --radius: 0.5rem;
+    --radius: 0.75rem;
   }
 }
 
@@ -39,7 +40,7 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    @apply font-sans antialiased;
     line-height: 1.6;
   }
 }

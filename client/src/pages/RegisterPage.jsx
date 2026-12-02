@@ -30,7 +30,7 @@ function RegisterPage() {
     <div className="flex items-center justify-center min-h-[calc(100vh-4rem)] px-4 py-8">
       <Card className="w-full max-w-md shadow-lg">
         <CardHeader className="text-center">
-          <Building2 className="h-10 w-10 text-[#7c4a1e] mx-auto mb-2" />
+          <Building2 className="h-10 w-10 text-[#5A3418] mx-auto mb-2" />
           <CardTitle className="text-2xl">Create an Account</CardTitle>
           <CardDescription>Join MyRentPal as a tenant or landlord</CardDescription>
         </CardHeader>
@@ -62,14 +62,14 @@ function RegisterPage() {
                 <option value="landlord">Landlord — I have property to list</option>
               </Select>
             </div>
-            <Button type="submit" className="w-full bg-[#7c4a1e] hover:bg-[#7c4a1e]/90" disabled={loading}>
+            <Button type="submit" className="w-full bg-[#5A3418] hover:bg-[#5A3418]/90" disabled={loading}>
               {loading ? <Spinner className="mr-2" /> : null}
               {loading ? 'Creating account...' : 'Create Account'}
             </Button>
           </form>
           <p className="text-center text-sm text-muted-foreground mt-4">
             Already have an account?{' '}
-            <Link to="/login" className="text-[#7c4a1e] hover:underline font-medium">Login</Link>
+            <Link to="/login" className="text-[#5A3418] hover:underline font-medium">Login</Link>
           </p>
         </CardContent>
       </Card>

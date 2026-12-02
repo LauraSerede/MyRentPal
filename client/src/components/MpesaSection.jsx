@@ -107,7 +107,7 @@ export default function MpesaSection({ applications, onPaymentsChanged }) {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h3 className="text-xl font-semibold">M-Pesa Paybill</h3>
+          <h3 className="font-display text-2xl font-semibold">M-Pesa Paybill</h3>
           <p className="text-sm text-muted-foreground">
             Tenants pay to Paybill <span className="font-mono font-semibold text-foreground">{config?.paybill || 'not set'}</span> using
             their account number. Payments are recorded automatically and tenants get an SMS receipt.
@@ -126,7 +126,7 @@ export default function MpesaSection({ applications, onPaymentsChanged }) {
         </CardContent></Card>
         <Card><CardContent className="pt-5 pb-4">
           <p className="text-xs text-muted-foreground mb-1">Payments this month</p>
-          <p className="text-xl font-bold text-[#7c4a1e]">{thisMonth.length}</p>
+          <p className="text-xl font-bold text-[#5A3418]">{thisMonth.length}</p>
         </CardContent></Card>
         <Card><CardContent className="pt-5 pb-4">
           <p className="text-xs text-muted-foreground mb-1">Need assigning</p>
@@ -196,7 +196,7 @@ export default function MpesaSection({ applications, onPaymentsChanged }) {
                   <Input id="sim-amount" type="number" min="1" placeholder="45000" value={sim.amount}
                     onChange={(e) => setSim((s) => ({ ...s, amount: e.target.value }))} required />
                 </div>
-                <Button type="submit" className="bg-[#4bb543] hover:bg-[#3da037] text-white" disabled={simulating}>
+                <Button type="submit" className="bg-[#2F7A3B] hover:bg-[#276832] text-white" disabled={simulating}>
                   <Smartphone className="h-4 w-4 mr-1" /> {simulating ? 'Paying…' : 'Simulate payment'}
                 </Button>
               </div>
@@ -229,7 +229,7 @@ export default function MpesaSection({ applications, onPaymentsChanged }) {
                       <option value="">Choose tenant</option>
                       {tenancies.map((a) => <option key={a._id} value={a._id}>{a.tenant?.name} · {a.accountNumber}</option>)}
                     </Select>
-                    <Button size="sm" className="h-8 bg-[#7c4a1e] hover:bg-[#7c4a1e]/90" onClick={() => assign(t._id)}>Assign</Button>
+                    <Button size="sm" className="h-8 bg-[#5A3418] hover:bg-[#5A3418]/90" onClick={() => assign(t._id)}>Assign</Button>
                   </div>
                 </div>
               </CardContent>

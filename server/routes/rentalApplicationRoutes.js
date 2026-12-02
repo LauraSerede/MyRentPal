@@ -56,7 +56,7 @@ router.post('/:propertyId', protect, restrictTo('tenant'), async (req, res) => {
 router.get('/my-applications', protect, restrictTo('tenant'), async (req, res) => {
   try {
     const applications = await RentalApplication.find({ tenant: req.user._id })
-      .populate('property', 'title address rentPerMonth propertyType isAvailable')
+      .populate('property', 'title address rentPerMonth propertyType isAvailable images')
       .populate('landlord', 'name email')
       .sort({ createdAt: -1 });
 

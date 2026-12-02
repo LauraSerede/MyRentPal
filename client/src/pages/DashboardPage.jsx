@@ -15,7 +15,7 @@ import {
   TrendingUp, Home, Users, MessageSquare, CalendarDays,
   ImageIcon, ArrowRight, Clock, CheckCircle2, XCircle, KeyRound,
   UploadCloud, Link as LinkIcon, Smartphone, Pencil,
-  Wrench, AlertCircle, ChevronRight,
+  Wrench, AlertCircle, ChevronRight, Copy,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -48,42 +48,73 @@ const fadeIn = {
   show:   { opacity: 1, y: 0, transition: { duration: 0.35, ease: 'easeOut' } },
 }
 
-//  Main Dashboard Page 
+//  Dates and months
+// Rent months are stored as the first day of the month in UTC and stand for a Kenyan
+// calendar month, so compare them by their UTC year and month.
+const EAT_OFFSET_MS = 3 * 60 * 60 * 1000
+const monthKeyOf   = (d) => new Date(d).toISOString().slice(0, 7)
+const currentMonthKey = () => new Date(Date.now() + EAT_OFFSET_MS).toISOString().slice(0, 7)
+const monthName = (d, opts = { month: 'long' }) => new Date(d).toLocaleString('en-GB', { ...opts, timeZone: 'UTC' })
+const currentMonthName = () => monthName(new Date(Date.now() + EAT_OFFSET_MS))
+const kes = (n) => `KES ${Math.round(n || 0).toLocaleString()}`
 
-function DashboardPage() {
-  const { user } = useAuth()
+function whenText(date) {
+  if (!date) return ''
+  const d = new Date(date)
+  const today = new Date()
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === today.toDateString()) return `Today, ${time}`
+  const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1)
+  if (d.toDateString() === yesterday.toDateString()) return `Yesterday, ${time}`
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
 
+function greeting() {
+  const h = new Date().getHours()
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+// A small rounded label used for rent and unit status
+const PILL = {
+  paid:    'bg-[#E6F1E7] text-[#2F6B3A]',
+  part:    'bg-[#FDF0DE] text-[#92400E]',
+  due:     'bg-[#FDF0DE] text-[#92400E]',
+  vacant:  'bg-[#EFEAE3] text-[#5A4C40]',
+  info:    'bg-[#F7EBD3] text-[#8A6216]',
+}
+function Pill({ tone = 'vacant', children }) {
+  return <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${PILL[tone]}`}>{children}</span>
+}
+
+function SectionTitle({ children, action }) {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <motion.div
-        className="mb-6"
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-      >
-        <h2 className="text-3xl font-bold">Dashboard</h2>
-        <p className="text-muted-foreground mt-1">
-          Logged in as <span className="font-medium text-foreground">{user?.name}</span>
-          <Badge className="ml-2 capitalize" variant="secondary">{user?.role}</Badge>
-        </p>
-      </motion.div>
-      {user?.role === 'landlord' ? <LandlordDashboard /> : <TenantDashboard />}
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="font-display text-2xl font-semibold">{children}</h2>
+      {action}
     </div>
   )
 }
 
-//  Landlord Dashboard (sidebar layout) 
+//  Main Dashboard Page
+
+function DashboardPage() {
+  const { user } = useAuth()
+  return user?.role === 'landlord' ? <LandlordDashboard /> : <TenantDashboard />
+}
+
+//  Landlord Dashboard (app layout: sidebar on desktop, tab bar on phones)
 
 const NAV_ITEMS = [
-  { key: 'overview',      label: 'Overview',      Icon: LayoutDashboard },
-  { key: 'properties',    label: 'Properties',    Icon: Building2 },
-  { key: 'applications',  label: 'Applications',  Icon: ClipboardList },
-  { key: 'revenue',       label: 'Revenue',       Icon: Banknote },
-  { key: 'mpesa',         label: 'M-Pesa',        Icon: Smartphone },
-  { key: 'maintenance',   label: 'Repairs',       Icon: Wrench },
+  { key: 'overview',      label: 'Overview',          short: 'Home',       Icon: LayoutDashboard },
+  { key: 'properties',    label: 'Properties',        short: 'Units',      Icon: Building2 },
+  { key: 'applications',  label: 'Applications',      short: 'Applicants', Icon: ClipboardList },
+  { key: 'revenue',       label: 'Rent and payments', short: 'Rent',       Icon: Banknote },
+  { key: 'mpesa',         label: 'M-Pesa Paybill',    short: 'M-Pesa',     Icon: Smartphone },
+  { key: 'maintenance',   label: 'Repairs',           short: 'Repairs',    Icon: Wrench },
 ]
 
 function LandlordDashboard() {
+  const { user } = useAuth()
   const [activeSection, setActiveSection] = useState('overview')
   const [listings, setListings]                   = useState([])
   const [applications, setApplications]           = useState([])
@@ -109,157 +140,282 @@ function LandlordDashboard() {
 
   useEffect(() => { loadAll() }, [])
 
-  if (loading) return <PageSpinner />
+  const go = (key) => {
+    setActiveSection(key)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
-  const pendingCount      = applications.filter(a => a.status === 'pending').length
-  const openRepairsCount  = maintenanceRequests.filter(m => m.status !== 'resolved').length
+  const pendingCount     = applications.filter(a => a.status === 'pending').length
+  const openRepairsCount = maintenanceRequests.filter(m => m.status !== 'resolved').length
+  const badgeFor = (key) => (key === 'applications' ? pendingCount : key === 'maintenance' ? openRepairsCount : 0)
+  const initials = (user?.name || '').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
 
   return (
-    <div className="flex flex-col md:flex-row gap-4 md:gap-6 min-h-[70vh]">
+    <div className="flex min-h-[calc(100vh-4rem)]">
 
-      {/* ── Mobile tab bar (xs/sm) ── */}
-      <div className="md:hidden bg-card border rounded-xl p-1.5 grid grid-cols-6 gap-1">
-        {NAV_ITEMS.map(({ key, label, Icon }) => (
-          <button
-            key={key}
-            onClick={() => setActiveSection(key)}
-            className={`relative flex flex-col items-center justify-center gap-1 py-2.5 rounded-lg text-xs font-medium transition-colors
-              ${activeSection === key ? 'bg-[#7c4a1e] text-white shadow' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            <span className="leading-none">{label}</span>
-            {key === 'applications' && pendingCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 text-[10px] font-bold rounded-full bg-red-500 text-white flex items-center justify-center px-1">
-                {pendingCount}
-              </span>
-            )}
-            {key === 'maintenance' && openRepairsCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 text-[10px] font-bold rounded-full bg-amber-500 text-white flex items-center justify-center px-1">
-                {openRepairsCount}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* ── Desktop sidebar (md+) ── */}
-      <aside className="hidden md:block md:w-52 shrink-0">
-        <nav className="flex flex-col gap-1 bg-card border rounded-xl p-2">
-          {NAV_ITEMS.map(({ key, label, Icon }) => (
-            <button
-              key={key}
-              onClick={() => setActiveSection(key)}
-              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium w-full text-left transition-colors relative
-                ${activeSection === key
-                  ? 'bg-[#7c4a1e] text-white shadow'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {label}
-              {key === 'applications' && pendingCount > 0 && (
-                <span className={`ml-auto text-xs font-bold rounded-full px-1.5 py-0.5 ${activeSection === key ? 'bg-white/30 text-white' : 'bg-[#7c4a1e] text-white'}`}>
-                  {pendingCount}
-                </span>
-              )}
-              {key === 'maintenance' && openRepairsCount > 0 && (
-                <span className={`ml-auto text-xs font-bold rounded-full px-1.5 py-0.5 ${activeSection === key ? 'bg-white/30 text-white' : 'bg-amber-500 text-white'}`}>
-                  {openRepairsCount}
-                </span>
-              )}
-            </button>
-          ))}
+      {/* Desktop sidebar */}
+      <aside className="hidden md:flex w-60 shrink-0 flex-col gap-6 bg-[#2E1C10] text-[#D8CBBB] px-3 py-6 sticky top-16 h-[calc(100vh-4rem)]">
+        <nav aria-label="Dashboard" className="flex flex-col gap-1">
+          {NAV_ITEMS.map(({ key, label, Icon }) => {
+            const active = activeSection === key
+            const count = badgeFor(key)
+            return (
+              <button
+                key={key}
+                onClick={() => go(key)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm w-full text-left transition-colors
+                  ${active ? 'bg-[#4A2E1A] text-[#FBF6EE] font-semibold' : 'hover:bg-white/5 hover:text-[#FBF6EE] font-medium'}`}
+              >
+                <Icon className="h-[18px] w-[18px] shrink-0" />
+                <span className="flex-1">{label}</span>
+                {count > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#D9A441] text-[#2E1C10] text-xs font-bold flex items-center justify-center">{count}</span>
+                )}
+              </button>
+            )
+          })}
         </nav>
+        <div className="mt-auto flex items-center gap-3 p-3 rounded-xl bg-[#3A2516]">
+          <div className="h-9 w-9 rounded-full bg-[#D9A441] text-[#2E1C10] font-bold text-sm flex items-center justify-center shrink-0">{initials}</div>
+          <div className="min-w-0 leading-tight">
+            <p className="text-[#FBF6EE] font-semibold text-sm truncate">{user?.name}</p>
+            <p className="text-xs text-[#B8A898]">Landlord</p>
+          </div>
+        </div>
       </aside>
 
-      <div className="flex-1 min-w-0">
-        <AnimatePresence mode="wait">
-          <motion.div key={activeSection} variants={fadeIn} initial="hidden" animate="show">
-            {activeSection === 'overview'     && <OverviewSection    listings={listings} applications={applications} payments={payments} setActiveSection={setActiveSection} />}
-            {activeSection === 'properties'   && <PropertiesSection  listings={listings} setListings={setListings} applications={applications} payments={payments} setPayments={setPayments} />}
-            {activeSection === 'applications' && <ApplicationsSection applications={applications} setApplications={setApplications} />}
-            {activeSection === 'revenue'      && <RevenueSection     listings={listings} payments={payments} setPayments={setPayments} />}
-            {activeSection === 'mpesa'        && <MpesaSection       applications={applications} onPaymentsChanged={() => axios.get('/api/payments').then(r => setPayments(r.data)).catch(() => {})} />}
-            {activeSection === 'maintenance'  && <MaintenanceSection maintenanceRequests={maintenanceRequests} setMaintenanceRequests={setMaintenanceRequests} />}
-          </motion.div>
-        </AnimatePresence>
-      </div>
+      <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-10 pt-6 md:pt-8 pb-28 md:pb-12">
+        <div className="max-w-6xl">
+          {loading ? <PageSpinner /> : (
+            <AnimatePresence mode="wait">
+              <motion.div key={activeSection} variants={fadeIn} initial="hidden" animate="show">
+                {activeSection === 'overview'     && <OverviewSection    listings={listings} applications={applications} payments={payments} maintenanceRequests={maintenanceRequests} go={go} />}
+                {activeSection === 'properties'   && <PropertiesSection  listings={listings} setListings={setListings} applications={applications} payments={payments} setPayments={setPayments} />}
+                {activeSection === 'applications' && <ApplicationsSection applications={applications} setApplications={setApplications} />}
+                {activeSection === 'revenue'      && <RevenueSection     listings={listings} payments={payments} setPayments={setPayments} />}
+                {activeSection === 'mpesa'        && <MpesaSection       applications={applications} onPaymentsChanged={() => axios.get('/api/payments').then(r => setPayments(r.data)).catch(() => {})} />}
+                {activeSection === 'maintenance'  && <MaintenanceSection maintenanceRequests={maintenanceRequests} setMaintenanceRequests={setMaintenanceRequests} />}
+              </motion.div>
+            </AnimatePresence>
+          )}
+        </div>
+      </main>
+
+      {/* Phone tab bar */}
+      <nav aria-label="Dashboard" className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t grid grid-cols-6 pb-[env(safe-area-inset-bottom)]">
+        {NAV_ITEMS.map(({ key, short, Icon }) => {
+          const active = activeSection === key
+          const count = badgeFor(key)
+          return (
+            <button
+              key={key}
+              onClick={() => go(key)}
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] ${active ? 'text-[#5A3418] font-bold' : 'text-muted-foreground font-medium'}`}
+            >
+              {active && <span className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-[#5A3418]" />}
+              <span className="relative">
+                <Icon className="h-5 w-5" />
+                {count > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#D9A441] text-[#2E1C10] text-[10px] font-bold flex items-center justify-center">{count}</span>
+                )}
+              </span>
+              {short}
+            </button>
+          )
+        })}
+      </nav>
     </div>
   )
 }
 
-//  Overview Section 
+//  Overview Section
 
-function OverviewSection({ listings, applications, payments, setActiveSection }) {
-  const occupied        = listings.filter(l => !l.isAvailable).length
-  const vacant          = listings.filter(l => l.isAvailable).length
-  const monthlyExpected = listings.filter(l => !l.isAvailable).reduce((s, l) => s + l.rentPerMonth, 0)
-  const pending         = applications.filter(a => a.status === 'pending').length
+function OverviewSection({ listings, applications, payments, maintenanceRequests, go }) {
+  const { user } = useAuth()
+  const [mpesaTxs, setMpesaTxs] = useState([])
+  useEffect(() => {
+    axios.get('/api/mpesa/transactions').then(r => setMpesaTxs(r.data)).catch(() => {})
+  }, [])
 
-  const now       = new Date()
-  const thisMonth = payments.filter(p => new Date(p.month).getMonth() === now.getMonth() && new Date(p.month).getFullYear() === now.getFullYear())
-  const collected = thisMonth.reduce((s, p) => s + paidOf(p), 0)
+  const thisMonth = currentMonthKey()
+  const paidThisMonth = (propertyId) => payments
+    .filter(p => (p.property?._id || p.property) === propertyId && monthKeyOf(p.month) === thisMonth)
+    .reduce((s, p) => s + paidOf(p), 0)
 
-  const stats = [
-    { label: 'Total Properties',     value: listings.length, icon: Home,          color: 'text-[#7c4a1e]',  bg: 'bg-[#7c4a1e]/10' },
-    { label: 'Occupied',             value: occupied,        icon: Users,         color: 'text-green-600',   bg: 'bg-green-50' },
-    { label: 'Vacant',               value: vacant,          icon: Building2,     color: 'text-amber-600',   bg: 'bg-amber-50' },
-    { label: 'Pending Applications', value: pending,         icon: ClipboardList, color: 'text-blue-600',    bg: 'bg-blue-50' },
-  ]
+  // One row per unit: who lives there and where this month's rent stands
+  const rows = listings.map(l => {
+    const tenancy = applications.find(a => a.status === 'approved' && (a.property?._id || a.property) === l._id)
+    const waiting = applications.filter(a => a.status === 'pending' && (a.property?._id || a.property) === l._id).length
+    const occupied = !l.isAvailable
+    const paid = occupied ? paidThisMonth(l._id) : 0
+    const owed = occupied ? Math.max(0, l.rentPerMonth - paid) : 0
+    let status
+    if (!occupied)                 status = { tone: 'vacant', text: 'Vacant' }
+    else if (owed === 0)           status = { tone: 'paid',   text: 'Paid' }
+    else if (paid > 0)             status = { tone: 'part',   text: 'Part paid' }
+    else                           status = { tone: 'due',    text: 'Not paid yet' }
+    return { l, tenancy, waiting, occupied, paid, owed, status }
+  })
+
+  const occupiedRows = rows.filter(r => r.occupied)
+  const expected  = occupiedRows.reduce((s, r) => s + r.l.rentPerMonth, 0)
+  const collected = occupiedRows.reduce((s, r) => s + r.paid, 0)
+  const owed      = occupiedRows.reduce((s, r) => s + r.owed, 0)
+  const owing     = occupiedRows.filter(r => r.owed > 0).length
+  const vacantAsking = rows.filter(r => !r.occupied).reduce((s, r) => s + r.l.rentPerMonth, 0)
+  const pct = expected ? Math.min(100, Math.round((collected / expected) * 100)) : 0
+  const pendingApps  = applications.filter(a => a.status === 'pending').length
+  const openRepairs  = maintenanceRequests.filter(m => m.status !== 'resolved').length
+
+  // Latest activity across payments, applications and repairs
+  const activity = [
+    ...mpesaTxs.map(t => (t.status === 'unmatched'
+      ? { at: t.transTime || t.createdAt, tone: 'due', Icon: AlertCircle, title: `${kes(t.amount)} needs assigning`, sub: `Account typed: "${t.billRef || 'blank'}" · ref ${t.transId}`, onClick: () => go('mpesa') }
+      : { at: t.transTime || t.createdAt, tone: 'paid', Icon: Smartphone, title: `${kes(t.amount)} by M-Pesa`, sub: `${t.tenant?.name || 'Tenant'}, ${t.tenancy?.accountNumber || t.billRef} · ref ${t.transId}`, onClick: () => go('mpesa') })),
+    ...payments.filter(p => p.status === 'paid' && !(p.mpesaRefs?.length)).map(p => (
+      { at: p.paidAt || p.updatedAt, tone: 'paid', Icon: Check, title: `${monthName(p.month)} rent paid in full`, sub: `${p.tenant?.name || 'Tenant'} · ${kes(p.amount)}`, onClick: () => go('revenue') })),
+    ...applications.filter(a => a.status === 'pending').map(a => (
+      { at: a.createdAt, tone: 'info', Icon: ClipboardList, title: `${a.tenant?.name || 'Someone'} applied`, sub: `${a.property?.title || ''}${a.message ? `: "${a.message}"` : ''}`, onClick: () => go('applications') })),
+    ...maintenanceRequests.filter(m => m.status !== 'resolved').map(m => (
+      { at: m.createdAt, tone: 'repair', Icon: Wrench, title: m.title, sub: `${m.property?.title || ''} · ${m.priority} priority`, onClick: () => go('maintenance') })),
+  ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5)
+
+  const ICON_TONE = {
+    paid:   'bg-[#E6F1E7] text-[#2F6B3A]',
+    due:    'bg-[#FDF0DE] text-[#92400E]',
+    info:   'bg-[#F7EBD3] text-[#8A6216]',
+    repair: 'bg-[#F6E4DC] text-[#9A3412]',
+  }
 
   return (
     <div className="space-y-6">
-      <h3 className="text-xl font-semibold">Overview</h3>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-muted-foreground">{currentMonthName()} {new Date().getFullYear()}</p>
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold leading-tight">{greeting()}, {user?.name?.split(' ')[0]}</h1>
+        </div>
+        <Button onClick={() => go('revenue')} className="h-11 px-5 rounded-xl">
+          <Plus className="h-4 w-4 mr-2" /> Record a payment
+        </Button>
+      </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map(({ label, value, icon: Icon, color, bg }) => (
-          <Card key={label}>
-            <CardContent className="pt-5 pb-4">
-              <div className={`inline-flex p-2 rounded-lg ${bg} mb-3`}>
-                <Icon className={`h-5 w-5 ${color}`} />
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="rounded-2xl">
+          <CardContent className="p-5 space-y-2.5">
+            <p className="text-sm font-medium text-muted-foreground">Collected in {currentMonthName()}</p>
+            <p className="text-3xl font-bold tracking-tight text-[#2F6B3A]">{kes(collected)}</p>
+            <div className="h-2 rounded-full bg-[#EFE7DB] overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Rent collected this month">
+              <div className="h-full bg-[#2F6B3A] rounded-full" style={{ width: `${pct}%` }} />
+            </div>
+            <p className="text-xs text-muted-foreground">{expected ? `${pct}% of ${kes(expected)} expected` : 'No occupied units yet'}</p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl">
+          <CardContent className="p-5 space-y-2.5">
+            <p className="text-sm font-medium text-muted-foreground">Still owed</p>
+            <p className={`text-3xl font-bold tracking-tight ${owed > 0 ? 'text-[#92400E]' : ''}`}>{kes(owed)}</p>
+            <p className="text-xs text-muted-foreground">
+              {owing === 0 ? 'Everyone is paid up' : `${owing} ${owing === 1 ? 'tenant has' : 'tenants have'} a balance`}
+            </p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl">
+          <CardContent className="p-5 space-y-2.5">
+            <p className="text-sm font-medium text-muted-foreground">Occupancy</p>
+            <p className="text-3xl font-bold tracking-tight">{occupiedRows.length} of {listings.length} units</p>
+            <p className="text-xs text-muted-foreground">
+              {listings.length - occupiedRows.length > 0 ? `${listings.length - occupiedRows.length} vacant, asking ${kes(vacantAsking)} a month` : 'Fully let'}
+            </p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl">
+          <CardContent className="p-5 space-y-2">
+            <p className="text-sm font-medium text-muted-foreground">Needs your attention</p>
+            {pendingApps === 0 && openRepairs === 0 && <p className="text-sm font-semibold pt-1">Nothing right now</p>}
+            {pendingApps > 0 && (
+              <button onClick={() => go('applications')} className="w-full flex justify-between items-center py-1 text-sm font-semibold hover:text-[#5A3418]">
+                {pendingApps} new application{pendingApps > 1 ? 's' : ''} <span className="text-[#8A6216]">Review</span>
+              </button>
+            )}
+            {openRepairs > 0 && (
+              <button onClick={() => go('maintenance')} className="w-full flex justify-between items-center py-1 text-sm font-semibold hover:text-[#5A3418]">
+                {openRepairs} open repair{openRepairs > 1 ? 's' : ''} <span className="text-[#8A6216]">View</span>
+              </button>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-5 items-start">
+        <Card className="rounded-2xl lg:col-span-3 min-w-0">
+          <CardContent className="p-5 pb-2">
+            <div className="flex items-baseline justify-between mb-2">
+              <h2 className="font-display text-xl font-semibold">Rent roll</h2>
+              <button onClick={() => go('properties')} className="text-sm font-semibold text-[#8A6216] hover:text-[#5A3418]">All properties</button>
+            </div>
+            {rows.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-6">Add your first property to see its rent here.</p>
+            ) : (
+              <div className="overflow-x-auto -mx-1">
+                <table className="w-full min-w-[520px] text-sm">
+                  <thead>
+                    <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                      <th className="font-semibold py-2.5 px-1 border-b">Unit</th>
+                      <th className="font-semibold py-2.5 px-2 border-b">Tenant</th>
+                      <th className="font-semibold py-2.5 px-2 border-b">{currentMonthName()}</th>
+                      <th className="font-semibold py-2.5 px-1 border-b">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map(({ l, tenancy, waiting, occupied, paid, status }) => (
+                      <tr key={l._id} className="border-b last:border-0 border-[#F3ECE2]">
+                        <td className="py-3 px-1">
+                          <p className="font-semibold leading-snug">{l.title}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {occupied ? (tenancy?.accountNumber ? `Account ${tenancy.accountNumber}` : l.address?.city) : `Asking ${kes(l.rentPerMonth)}`}
+                          </p>
+                        </td>
+                        <td className="py-3 px-2">
+                          {occupied
+                            ? (tenancy?.tenant?.name || 'Occupied')
+                            : <span className="text-muted-foreground">{waiting ? `${waiting} application${waiting > 1 ? 's' : ''}` : 'None yet'}</span>}
+                        </td>
+                        <td className="py-3 px-2">
+                          {occupied
+                            ? <><p className="font-semibold">{kes(paid)}</p><p className="text-xs text-muted-foreground">of {l.rentPerMonth.toLocaleString()}</p></>
+                            : <span className="text-muted-foreground">None due</span>}
+                        </td>
+                        <td className="py-3 px-1"><Pill tone={status.tone}>{status.text}</Pill></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <p className="text-2xl font-bold">{value}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">{label}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Card>
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-center gap-2 mb-2">
-              <TrendingUp className="h-4 w-4 text-[#7c4a1e]" />
-              <p className="text-sm font-medium text-muted-foreground">Monthly Expected Income</p>
-            </div>
-            <p className="text-2xl font-bold text-[#7c4a1e]">KES {monthlyExpected.toLocaleString()}</p>
-            <p className="text-xs text-muted-foreground mt-1">From {occupied} occupied {occupied === 1 ? 'property' : 'properties'}</p>
+            )}
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-center gap-2 mb-2">
-              <Banknote className="h-4 w-4 text-green-600" />
-              <p className="text-sm font-medium text-muted-foreground">Collected This Month</p>
-            </div>
-            <p className="text-2xl font-bold text-green-600">KES {collected.toLocaleString()}</p>
-            <p className="text-xs text-muted-foreground mt-1">{thisMonth.filter(p => p.status === 'paid').length} of {thisMonth.length} payments received</p>
+
+        <Card className="rounded-2xl lg:col-span-2 min-w-0">
+          <CardContent className="p-5 space-y-1">
+            <h2 className="font-display text-xl font-semibold mb-2">Latest activity</h2>
+            {activity.length === 0 && <p className="text-sm text-muted-foreground py-4">Payments, applications and repairs will show up here.</p>}
+            {activity.map((item, i) => (
+              <button key={i} onClick={item.onClick} className="w-full flex gap-3 text-left rounded-xl p-2 -mx-2 hover:bg-muted/60 transition-colors">
+                <span className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${ICON_TONE[item.tone]}`}>
+                  <item.Icon className="h-[18px] w-[18px]" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-semibold text-sm">{item.title}</span>
+                  <span className="block text-xs text-muted-foreground line-clamp-2">{item.sub}</span>
+                  <span className="block text-xs text-muted-foreground">{whenText(item.at)}</span>
+                </span>
+              </button>
+            ))}
           </CardContent>
         </Card>
       </div>
-
-      {pending > 0 && (
-        <Card className="border-amber-200 bg-amber-50/50">
-          <CardContent className="pt-4 pb-4 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <ClipboardList className="h-5 w-5 text-amber-600" />
-              <p className="text-sm font-medium">You have <span className="text-amber-700 font-bold">{pending}</span> pending application{pending > 1 ? 's' : ''} to review</p>
-            </div>
-            <Button size="sm" variant="outline" className="border-amber-400 text-amber-700 hover:bg-amber-100" onClick={() => setActiveSection('applications')}>
-              Review
-            </Button>
-          </CardContent>
-        </Card>
-      )}
     </div>
   )
 }
@@ -346,8 +502,8 @@ function PropertiesSection({ listings, setListings, applications, payments, setP
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h3 className="text-xl font-semibold">My Properties <span className="text-muted-foreground text-base font-normal">({listings.length})</span></h3>
-        <Button size="sm" className="bg-[#7c4a1e] hover:bg-[#7c4a1e]/90" onClick={() => setShowForm(!showForm)}>
+        <h3 className="font-display text-2xl font-semibold">My Properties <span className="text-muted-foreground text-base font-normal">({listings.length})</span></h3>
+        <Button size="sm" className="bg-[#5A3418] hover:bg-[#5A3418]/90" onClick={() => setShowForm(!showForm)}>
           {showForm ? <X className="h-4 w-4 mr-1" /> : <Plus className="h-4 w-4 mr-1" />}
           {showForm ? 'Cancel' : 'Add Property'}
         </Button>
@@ -402,7 +558,7 @@ function PropertiesSection({ listings, setListings, applications, payments, setP
                 {/* Image upload */}
                 <div className="sm:col-span-2 space-y-1.5">
                   <Label>Property Photo <span className="text-muted-foreground font-normal">(optional)</span></Label>
-                  <label className="flex items-center gap-3 w-full h-11 px-3 rounded-lg border-2 border-dashed border-muted-foreground/30 hover:border-[#7c4a1e]/60 text-sm text-muted-foreground hover:text-[#7c4a1e] cursor-pointer transition-colors bg-muted/20">
+                  <label className="flex items-center gap-3 w-full h-11 px-3 rounded-lg border-2 border-dashed border-muted-foreground/30 hover:border-[#5A3418]/60 text-sm text-muted-foreground hover:text-[#5A3418] cursor-pointer transition-colors bg-muted/20">
                     <UploadCloud className="h-4 w-4 shrink-0" />
                     <span className="truncate">{formImageFile ? formImageFile.name : 'Choose photo (JPG, PNG, WEBP · max 5 MB)'}</span>
                     <input type="file" accept="image/*" className="sr-only" onChange={handleFormImage} />
@@ -433,8 +589,8 @@ function PropertiesSection({ listings, setListings, applications, payments, setP
                           onClick={() => toggleFeature(f)}
                           className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
                             on
-                              ? 'bg-[#7c4a1e] text-white border-[#7c4a1e]'
-                              : 'text-muted-foreground border-border hover:border-[#7c4a1e]/60 hover:text-[#7c4a1e]'
+                              ? 'bg-[#5A3418] text-white border-[#5A3418]'
+                              : 'text-muted-foreground border-border hover:border-[#5A3418]/60 hover:text-[#5A3418]'
                           }`}
                         >
                           {on ? '✓ ' : ''}{f}
@@ -444,7 +600,7 @@ function PropertiesSection({ listings, setListings, applications, payments, setP
                   </div>
                 </div>
               </div>
-              <Button type="submit" className="bg-[#7c4a1e] hover:bg-[#7c4a1e]/90" disabled={submitting || formImgUploading}>
+              <Button type="submit" className="bg-[#5A3418] hover:bg-[#5A3418]/90" disabled={submitting || formImgUploading}>
                 {formImgUploading ? 'Uploading photo…' : submitting ? 'Submitting…' : 'Submit Listing'}
               </Button>
             </form>
@@ -467,7 +623,7 @@ function PropertiesSection({ listings, setListings, applications, payments, setP
                     <div className="shrink-0 w-24 sm:w-32 h-24 sm:h-28 relative overflow-hidden rounded-l-lg">
                       {img
                         ? <img src={img} alt={l.title} className="w-full h-full object-cover" />
-                        : <div className="w-full h-full bg-gradient-to-br from-[#2c1a0e] to-[#7c4a1e]/60 flex items-center justify-center"><Building2 className="h-6 w-6 text-white/30" /></div>
+                        : <div className="w-full h-full bg-gradient-to-br from-[#2E1C10] to-[#5A3418]/60 flex items-center justify-center"><Building2 className="h-6 w-6 text-white/30" /></div>
                       }
                     </div>
                     {/* Info */}
@@ -480,14 +636,14 @@ function PropertiesSection({ listings, setListings, applications, payments, setP
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground">{l.address.city} · {l.bedrooms}bd · {l.bathrooms}ba · <span className="capitalize">{l.propertyType}</span></p>
-                        <p className="text-[#7c4a1e] font-bold text-sm">KES {l.rentPerMonth.toLocaleString()}/mo</p>
+                        <p className="text-[#5A3418] font-bold text-sm">KES {l.rentPerMonth.toLocaleString()}/mo</p>
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-1">
                         {tenant
                           ? <p className="text-xs text-green-700 font-medium truncate">👤 {tenant.name}</p>
                           : <p className="text-xs text-muted-foreground">No current tenant</p>
                         }
-                        <span className="flex items-center gap-0.5 text-xs text-[#7c4a1e] font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                        <span className="flex items-center gap-0.5 text-xs text-[#5A3418] font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                           Manage <ArrowRight className="h-3 w-3" />
                         </span>
                       </div>
@@ -624,7 +780,7 @@ function PropertyDrawer({ property, applications, payments, setPayments, setList
               key={key}
               onClick={() => setTab(key)}
               className={`flex items-center gap-1.5 px-4 py-3 text-sm font-medium border-b-2 -mb-px transition-colors flex-1 justify-center
-                ${tab === key ? 'border-[#7c4a1e] text-[#7c4a1e]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+                ${tab === key ? 'border-[#5A3418] text-[#5A3418]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
             >
               <Icon className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{label}</span>
@@ -641,7 +797,7 @@ function PropertyDrawer({ property, applications, payments, setPayments, setList
               {/* Image */}
               <div>
                 {/* Image preview */}
-              <div className="relative w-full h-52 rounded-xl overflow-hidden bg-gradient-to-br from-[#2c1a0e] to-[#7c4a1e]/60">
+              <div className="relative w-full h-52 rounded-xl overflow-hidden bg-gradient-to-br from-[#2E1C10] to-[#5A3418]/60">
                 {imageUrl
                   ? <img src={imageUrl} alt={property.title} className="w-full h-full object-cover"
                       onError={e => { e.currentTarget.style.display = 'none' }} />
@@ -664,7 +820,7 @@ function PropertyDrawer({ property, applications, payments, setPayments, setList
                   <button
                     onClick={() => setUrlMode(false)}
                     className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md border transition-colors ${
-                      !urlMode ? 'bg-[#7c4a1e] text-white border-[#7c4a1e]' : 'text-muted-foreground hover:text-foreground border-border'
+                      !urlMode ? 'bg-[#5A3418] text-white border-[#5A3418]' : 'text-muted-foreground hover:text-foreground border-border'
                     }`}
                   >
                     <UploadCloud className="h-3.5 w-3.5" /> Upload file
@@ -672,7 +828,7 @@ function PropertyDrawer({ property, applications, payments, setPayments, setList
                   <button
                     onClick={() => setUrlMode(true)}
                     className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md border transition-colors ${
-                      urlMode ? 'bg-[#7c4a1e] text-white border-[#7c4a1e]' : 'text-muted-foreground hover:text-foreground border-border'
+                      urlMode ? 'bg-[#5A3418] text-white border-[#5A3418]' : 'text-muted-foreground hover:text-foreground border-border'
                     }`}
                   >
                     <LinkIcon className="h-3.5 w-3.5" /> Paste URL
@@ -681,7 +837,7 @@ function PropertyDrawer({ property, applications, payments, setPayments, setList
 
                 {!urlMode ? (
                   /* File picker */
-                  <label className="flex items-center justify-center gap-2 w-full h-11 rounded-lg border-2 border-dashed border-muted-foreground/30 hover:border-[#7c4a1e]/60 text-sm text-muted-foreground hover:text-[#7c4a1e] cursor-pointer transition-colors bg-muted/20">
+                  <label className="flex items-center justify-center gap-2 w-full h-11 rounded-lg border-2 border-dashed border-muted-foreground/30 hover:border-[#5A3418]/60 text-sm text-muted-foreground hover:text-[#5A3418] cursor-pointer transition-colors bg-muted/20">
                     <UploadCloud className="h-4 w-4" />
                     {uploading ? 'Uploading…' : 'Choose photo (JPG, PNG, WEBP · max 5 MB)'}
                     <input type="file" accept="image/*" className="sr-only" onChange={uploadFile} disabled={uploading} />
@@ -754,8 +910,8 @@ function PropertyDrawer({ property, applications, payments, setPayments, setList
                     <Card key={a._id}>
                       <CardContent className="pt-3 pb-3">
                         <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 rounded-full bg-[#7c4a1e]/10 flex items-center justify-center shrink-0">
-                            <span className="text-[#7c4a1e] font-bold">{a.tenant?.name?.[0]?.toUpperCase()}</span>
+                          <div className="h-10 w-10 rounded-full bg-[#5A3418]/10 flex items-center justify-center shrink-0">
+                            <span className="text-[#5A3418] font-bold">{a.tenant?.name?.[0]?.toUpperCase()}</span>
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="font-semibold text-sm">{a.tenant?.name}</p>
@@ -934,8 +1090,8 @@ function ApplicationsSection({ applications, setApplications }) {
                   )}
 
                   {a.landlordMessage && (
-                    <div className="bg-[#7c4a1e]/5 border border-[#7c4a1e]/20 rounded-lg p-3">
-                      <p className="text-xs font-medium text-[#7c4a1e] mb-1 flex items-center gap-1">
+                    <div className="bg-[#5A3418]/5 border border-[#5A3418]/20 rounded-lg p-3">
+                      <p className="text-xs font-medium text-[#5A3418] mb-1 flex items-center gap-1">
                         <MessageSquare className="h-3 w-3" /> Your reply
                       </p>
                       <p className="text-sm">"{a.landlordMessage}"</p>
@@ -952,7 +1108,7 @@ function ApplicationsSection({ applications, setApplications }) {
 
   return (
     <div className="space-y-6">
-      <h3 className="text-xl font-semibold">Applications Inbox</h3>
+      <h3 className="font-display text-2xl font-semibold">Applications</h3>
       {applications.length === 0 ? (
         <EmptyState icon={<ClipboardList className="h-10 w-10" />} message="No applications yet" sub="Applications from tenants will appear here" />
       ) : (
@@ -1040,8 +1196,8 @@ function RevenueSection({ listings, payments, setPayments }) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="text-xl font-semibold">Revenue</h3>
-        <Button size="sm" className="bg-[#7c4a1e] hover:bg-[#7c4a1e]/90" onClick={() => setShowForm(!showForm)}>
+        <h3 className="font-display text-2xl font-semibold">Rent and payments</h3>
+        <Button size="sm" className="bg-[#5A3418] hover:bg-[#5A3418]/90" onClick={() => setShowForm(!showForm)}>
           {showForm ? <X className="h-4 w-4 mr-1" /> : <Plus className="h-4 w-4 mr-1" />}
           {showForm ? 'Cancel' : 'Add Payment Record'}
         </Button>
@@ -1051,7 +1207,7 @@ function RevenueSection({ listings, payments, setPayments }) {
         <Card>
           <CardContent className="pt-5 pb-4">
             <p className="text-xs text-muted-foreground mb-1">Monthly Expected</p>
-            <p className="text-xl font-bold text-[#7c4a1e]">KES {expected.toLocaleString()}</p>
+            <p className="text-xl font-bold text-[#5A3418]">KES {expected.toLocaleString()}</p>
           </CardContent>
         </Card>
         <Card>
@@ -1102,7 +1258,7 @@ function RevenueSection({ listings, payments, setPayments }) {
                   <Input placeholder="e.g. Paid via M-Pesa" value={newPayment.notes} onChange={e => setNewPayment(p => ({ ...p, notes: e.target.value }))} />
                 </div>
               </div>
-              <Button type="submit" className="bg-[#7c4a1e] hover:bg-[#7c4a1e]/90" disabled={submitting}>
+              <Button type="submit" className="bg-[#5A3418] hover:bg-[#5A3418]/90" disabled={submitting}>
                 {submitting ? 'Saving...' : 'Save Record'}
               </Button>
             </form>
@@ -1293,13 +1449,13 @@ function MaintenanceSection({ maintenanceRequests, setMaintenanceRequests }) {
                         <div className="mt-3 space-y-2">
                           <textarea
                             rows={2}
-                            className="w-full text-sm rounded-lg border px-3 py-2 bg-background resize-none focus:outline-none focus:ring-2 focus:ring-[#7c4a1e]/40"
+                            className="w-full text-sm rounded-lg border px-3 py-2 bg-background resize-none focus:outline-none focus:ring-2 focus:ring-[#5A3418]/40"
                             placeholder="Add a note to the tenant…"
                             value={noteInput}
                             onChange={e => setNoteInput(e.target.value)}
                           />
                           <div className="flex gap-2">
-                            <Button size="sm" className="bg-[#7c4a1e] hover:bg-[#6b3f19] text-white h-7 text-xs"
+                            <Button size="sm" className="bg-[#5A3418] hover:bg-[#4A2A12] text-white h-7 text-xs"
                               onClick={() => saveNote(r)} disabled={updatingId === r._id}>
                               Save Note
                             </Button>
@@ -1310,12 +1466,12 @@ function MaintenanceSection({ maintenanceRequests, setMaintenanceRequests }) {
                           </div>
                         </div>
                       ) : r.landlordNote ? (
-                        <div className="mt-2 bg-[#7c4a1e]/5 border border-[#7c4a1e]/20 rounded-lg px-3 py-2 flex items-start justify-between gap-2">
-                          <p className="text-xs text-[#7c4a1e]">
+                        <div className="mt-2 bg-[#5A3418]/5 border border-[#5A3418]/20 rounded-lg px-3 py-2 flex items-start justify-between gap-2">
+                          <p className="text-xs text-[#5A3418]">
                             <span className="font-semibold">Your note:</span> {r.landlordNote}
                           </p>
                           <button onClick={() => { setNoteEditing(r._id); setNoteInput(r.landlordNote) }}
-                            className="shrink-0 text-[#7c4a1e] hover:text-[#6b3f19]">
+                            className="shrink-0 text-[#5A3418] hover:text-[#4A2A12]">
                             <Pencil className="h-3 w-3" />
                           </button>
                         </div>
@@ -1329,7 +1485,7 @@ function MaintenanceSection({ maintenanceRequests, setMaintenanceRequests }) {
                       {STATUS_NEXT[r.status] && (
                         <Button
                           size="sm"
-                          className="bg-[#7c4a1e] hover:bg-[#6b3f19] text-white h-7 text-xs"
+                          className="bg-[#5A3418] hover:bg-[#4A2A12] text-white h-7 text-xs"
                           onClick={() => updateStatus(r, STATUS_NEXT[r.status])}
                           disabled={updatingId === r._id}
                         >
@@ -1363,7 +1519,7 @@ function MaintenanceSection({ maintenanceRequests, setMaintenanceRequests }) {
 
 function TenantDashboard() {
   const { user, setUser }               = useAuth()
-  const [tab, setTab]                   = useState('applications')
+  const [tab, setTab]                   = useState('home')
   const [applications, setApplications] = useState([])
   const [payments, setPayments]         = useState([])
   const [loading, setLoading]           = useState(true)
@@ -1397,15 +1553,14 @@ function TenantDashboard() {
       .finally(() => setLoading(false))
   }, [])
 
+  // Payments load straight away: the Home tab shows the balance
   useEffect(() => {
-    if (tab === 'payments' && payments.length === 0) {
-      setPaymentsLoading(true)
-      axios.get('/api/payments/my-payments')
-        .then(r => setPayments(r.data))
-        .catch(() => toast.error('Failed to load payments'))
-        .finally(() => setPaymentsLoading(false))
-    }
-  }, [tab])
+    setPaymentsLoading(true)
+    axios.get('/api/payments/my-payments')
+      .then(r => setPayments(r.data))
+      .catch(() => toast.error('Failed to load payments'))
+      .finally(() => setPaymentsLoading(false))
+  }, [])
 
   useEffect(() => {
     if (tab === 'maintenance' && maintenanceRequests.length === 0) {
@@ -1441,7 +1596,7 @@ function TenantDashboard() {
     }
   }
 
-  const payViaMpesa = async (payment) => {
+  const payViaMpesa = async (payment, amountOverride) => {
     if (!user?.phone) {
       toast.error('Please add your phone number first to use M-Pesa')
       setEditingPhone(true)
@@ -1449,7 +1604,7 @@ function TenantDashboard() {
     }
     setStkLoading(payment._id)
     try {
-      const amount = payment.property?.rentPerMonth || payment.amount
+      const amount = amountOverride || payment.property?.rentPerMonth || payment.amount
       const { data } = await axios.post('/api/mpesa/stkpush', {
         propertyId: payment.property?._id,
         amount,
@@ -1500,126 +1655,219 @@ function TenantDashboard() {
     }
   }
 
+  // Where this tenant's rent stands: this month plus anything unpaid from earlier months
+  const homeId   = activeHome?.property?._id
+  const rent     = activeHome?.property?.rentPerMonth || 0
+  const nowKey   = currentMonthKey()
+  const homePays = payments.filter(p => (p.property?._id || p.property) === homeId)
+  const months = {}
+  homePays.forEach(p => {
+    const k = monthKeyOf(p.month)
+    if (k > nowKey) return // prepaid future months are not owed yet
+    if (!months[k]) months[k] = { due: 0, paid: 0 }
+    months[k].due = Math.max(months[k].due, p.amount)
+    months[k].paid += paidOf(p)
+  })
+  if (activeHome && !months[nowKey]) months[nowKey] = { due: rent, paid: 0 }
+  const thisMonth   = months[nowKey] || { due: rent, paid: 0 }
+  const owedNow     = Math.max(0, thisMonth.due - thisMonth.paid)
+  const balance     = Object.values(months).reduce((s, m) => s + Math.max(0, m.due - m.paid), 0)
+  const arrears     = balance - owedNow
+  const pctPaid     = thisMonth.due ? Math.min(100, Math.round((thisMonth.paid / thisMonth.due) * 100)) : 0
+  const oldestDue   = homePays
+    .filter(p => p.status !== 'paid' && monthKeyOf(p.month) <= nowKey)
+    .sort((a, b) => new Date(a.month) - new Date(b.month))[0]
+  const balanceTitle = balance === 0
+    ? `${currentMonthName()} rent is paid`
+    : arrears > 0 ? 'Total balance, including earlier months' : `Left to pay for ${currentMonthName()}`
+
+  const openRepairs = maintenanceRequests.filter(r => r.status !== 'resolved').length
   const TABS = [
-    { key: 'applications', label: 'Applications', count: applications.length },
-    { key: 'payments',     label: 'Payments',     count: payments.length },
-    ...(activeHome ? [{ key: 'maintenance', label: 'Repairs', count: maintenanceRequests.filter(r => r.status !== 'resolved').length }] : []),
+    { key: 'home',         label: 'Home',         Icon: Home },
+    { key: 'payments',     label: 'Payments',     Icon: Banknote },
+    ...(activeHome ? [{ key: 'maintenance', label: 'Repairs', Icon: Wrench, count: openRepairs }] : []),
+    { key: 'applications', label: 'Applications', Icon: ClipboardList, count: pending },
   ]
 
+  const copy = (text, what) => {
+    navigator.clipboard?.writeText(text).then(() => toast.success(`${what} copied`)).catch(() => {})
+  }
+
   return (
-    <div className="space-y-5">
-      {/* Active tenancy hero card */}
-      {activeHome && (
-        <motion.div
-          variants={fadeIn} initial="hidden" animate="show"
-          className="rounded-2xl bg-gradient-to-br from-[#2c1a0e] to-[#7c4a1e] text-white p-5 flex flex-col sm:flex-row gap-4 items-start sm:items-center"
-        >
-          <div className="h-12 w-12 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-            <KeyRound className="h-6 w-6 text-[#d4a843]" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-xs text-white/60 font-medium uppercase tracking-wide mb-0.5">Your Current Home</p>
-            <p className="font-bold text-lg leading-tight">{activeHome.property?.title}</p>
-            <p className="text-sm text-white/70 mt-0.5">
-              {activeHome.property?.address?.city} · KES {activeHome.property?.rentPerMonth?.toLocaleString()}/mo
-            </p>
-          </div>
-          <div className="bg-white/10 rounded-xl p-3 text-sm shrink-0 min-w-[160px]">
-            <p className="text-white/60 text-xs mb-0.5">Landlord</p>
-            <p className="font-semibold">{activeHome.landlord?.name}</p>
-            <p className="text-white/60 text-xs">{activeHome.landlord?.email}</p>
-          </div>
-        </motion.div>
-      )}
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 pb-28 md:pb-12 space-y-6">
+      <div>
+        <p className="text-muted-foreground">Hi {user?.name?.split(' ')[0]}</p>
+        <h1 className="font-display text-3xl sm:text-4xl font-semibold leading-tight">
+          {activeHome ? activeHome.property?.title : 'Find your next home'}
+        </h1>
+      </div>
 
-      {/* How to pay rent through the M-Pesa Paybill */}
-      {activeHome?.accountNumber && (
-        <Card className="border-[#4bb543]/40">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-              <div className="h-9 w-9 rounded-lg bg-green-100 text-green-700 flex items-center justify-center shrink-0">
-                <Smartphone className="h-4 w-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold">Pay rent with M-Pesa</p>
-                <p className="text-sm text-muted-foreground">
-                  M-Pesa → Lipa na M-Pesa → Pay Bill. Enter the business number and your account number below.
-                  Your payment is recorded automatically and you get an SMS receipt.
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-2 shrink-0 text-center">
-                <div className="rounded-lg bg-muted px-4 py-2">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Business no.</p>
-                  <p className="font-mono font-bold">{mpesaConfig?.paybill || '—'}</p>
-                </div>
-                <div className="rounded-lg bg-muted px-4 py-2">
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Account no.</p>
-                  <p className="font-mono font-bold">{activeHome.accountNumber}</p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Phone number card (needed for M-Pesa + WhatsApp receipts) */}
-      <Card className={`border ${!user?.phone ? 'border-amber-400/60 bg-amber-50/30' : ''}`}>
-        <CardContent className="pt-4 pb-4">
-          <div className="flex items-center gap-3">
-            <div className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${
-              user?.phone ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
-            }`}>
-              <Smartphone className="h-4 w-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs text-muted-foreground font-medium">M-Pesa / WhatsApp Number</p>
-              {!editingPhone
-                ? <p className={`text-sm font-semibold ${user?.phone ? 'text-foreground' : 'text-amber-600'}`}>
-                    {user?.phone || 'Not set — required for M-Pesa payments &amp; receipts'}
-                  </p>
-                : <div className="flex gap-2 mt-1">
-                    <Input
-                      value={phoneInput}
-                      onChange={e => setPhoneInput(e.target.value)}
-                      placeholder="0712 345 678"
-                      className="text-sm h-8"
-                    />
-                    <Button size="sm" className="bg-[#7c4a1e] hover:bg-[#7c4a1e]/90 h-8 px-3" onClick={savePhone} disabled={savingPhone}>
-                      {savingPhone ? '…' : 'Save'}
-                    </Button>
-                    <Button size="sm" variant="outline" className="h-8 px-3" onClick={() => setEditingPhone(false)}>Cancel</Button>
-                  </div>
-              }
-            </div>
-            {!editingPhone && (
-              <button onClick={() => { setPhoneInput(user?.phone || ''); setEditingPhone(true) }}
-                className="shrink-0 p-1.5 rounded-lg hover:bg-muted transition-colors">
-                <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
-              </button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Tab bar */}
-      <div className="flex gap-1 border-b">
+      {/* Tabs (desktop) */}
+      <div className="hidden md:flex gap-1 border-b" role="tablist">
         {TABS.map(({ key, label, count }) => (
           <button
             key={key}
+            role="tab"
+            aria-selected={tab === key}
             onClick={() => setTab(key)}
             className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors
-              ${tab === key ? 'border-[#7c4a1e] text-[#7c4a1e]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+              ${tab === key ? 'border-[#5A3418] text-[#5A3418] font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
           >
             {label}
             {count > 0 && (
-              <span className={`text-xs rounded-full px-1.5 py-0.5 font-bold
-                ${tab === key ? 'bg-[#7c4a1e]/10 text-[#7c4a1e]' : 'bg-muted text-muted-foreground'}`}>
-                {count}
-              </span>
+              <span className="text-xs rounded-full px-1.5 py-0.5 font-bold bg-[#D9A441] text-[#2E1C10]">{count}</span>
             )}
           </button>
         ))}
       </div>
+
+      {/* Tabs (phone) */}
+      <nav
+        aria-label="Tenant"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t grid pb-[env(safe-area-inset-bottom)]"
+        style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}
+      >
+        {TABS.map(({ key, label, Icon, count }) => (
+          <button
+            key={key}
+            onClick={() => { setTab(key); window.scrollTo({ top: 0 }) }}
+            aria-current={tab === key ? 'page' : undefined}
+            className={`relative flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] ${tab === key ? 'text-[#5A3418] font-bold' : 'text-muted-foreground font-medium'}`}
+          >
+            {tab === key && <span className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-[#5A3418]" />}
+            <span className="relative">
+              <Icon className="h-5 w-5" />
+              {count > 0 && (
+                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#D9A441] text-[#2E1C10] text-[10px] font-bold flex items-center justify-center">{count}</span>
+              )}
+            </span>
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {/* ── Home tab ── */}
+      {tab === 'home' && (activeHome ? (
+        <motion.div variants={fadeIn} initial="hidden" animate="show" className="space-y-5">
+          <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
+            {/* Balance */}
+            <section className="rounded-2xl bg-[#5A3418] text-[#FBF6EE] p-6 flex flex-col gap-3">
+              <p className="text-[#E9D8C0] font-medium">{balanceTitle}</p>
+              {paymentsLoading
+                ? <div className="h-12 w-48 rounded-lg bg-white/10 animate-pulse" />
+                : <p className="font-display text-5xl font-semibold leading-none">{balance === 0 ? <span className="flex items-center gap-3"><CheckCircle2 className="h-10 w-10 text-[#D9A441]" /> Paid</span> : kes(balance)}</p>}
+              <div className="h-2 rounded-full bg-[#7A4E2C] overflow-hidden" role="progressbar" aria-valuenow={pctPaid} aria-valuemin={0} aria-valuemax={100} aria-label={`${currentMonthName()} rent paid`}>
+                <div className="h-full rounded-full bg-[#D9A441]" style={{ width: `${pctPaid}%` }} />
+              </div>
+              <p className="text-sm text-[#E9D8C0]">
+                {kes(thisMonth.paid)} of {thisMonth.due.toLocaleString()} paid for {currentMonthName()}
+                {arrears > 0 && ` · ${kes(arrears)} from earlier months`}
+              </p>
+              {oldestDue && balance > 0 && (
+                <button
+                  onClick={() => payViaMpesa(oldestDue, Math.max(0, oldestDue.amount - (oldestDue.amountPaid || 0)))}
+                  disabled={stkLoading === oldestDue._id}
+                  className="mt-1 self-start inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-[#D9A441] text-[#2E1C10] font-semibold text-sm hover:bg-[#E3B256] disabled:opacity-60 transition-colors"
+                >
+                  <Smartphone className="h-4 w-4" />
+                  {stkLoading === oldestDue._id ? 'Sending prompt…' : 'Send an M-Pesa prompt to my phone'}
+                </button>
+              )}
+            </section>
+
+            {/* How to pay */}
+            <section className="rounded-2xl bg-card border p-5 flex flex-col gap-3">
+              <h2 className="font-semibold">Pay with M-Pesa Paybill</h2>
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  { label: 'Business no.', value: mpesaConfig?.paybill },
+                  { label: 'Account no.',  value: activeHome.accountNumber },
+                ].map(({ label, value }) => (
+                  <button
+                    key={label}
+                    onClick={() => value && copy(value, label)}
+                    aria-label={value ? `Copy ${label} ${value}` : label}
+                    className="text-left rounded-xl border bg-[#FBF7F1] hover:bg-[#F6EFE4] px-3 py-2.5 transition-colors"
+                  >
+                    <span className="block text-[11px] uppercase tracking-wide text-muted-foreground">{label}</span>
+                    <span className="flex items-center justify-between gap-2 font-bold text-lg tracking-wide">
+                      {value || '—'} {value && <Copy className="h-4 w-4 text-[#8A6216] shrink-0" />}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                M-Pesa › Lipa na M-Pesa › Pay Bill. Your payment shows here within a minute and you get an SMS receipt.
+              </p>
+              <div className="border-t pt-3 mt-auto text-sm">
+                {!editingPhone ? (
+                  <div className="flex items-center gap-3">
+                    <p className="flex-1 text-muted-foreground">
+                      {user?.phone
+                        ? <>SMS receipts go to <span className="font-semibold text-foreground">{user.phone}</span></>
+                        : <span className="font-medium text-[#92400E]">Add your phone number to get SMS receipts</span>}
+                    </p>
+                    <button onClick={() => { setPhoneInput(user?.phone || ''); setEditingPhone(true) }} className="font-semibold text-[#8A6216] hover:text-[#5A3418] py-1">
+                      {user?.phone ? 'Change' : 'Add'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <Input value={phoneInput} onChange={e => setPhoneInput(e.target.value)} placeholder="0712 345 678" className="h-10" aria-label="Phone number" />
+                    <Button className="h-10 px-4" onClick={savePhone} disabled={savingPhone}>{savingPhone ? '…' : 'Save'}</Button>
+                    <Button variant="outline" className="h-10 px-3" onClick={() => setEditingPhone(false)}>Cancel</Button>
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+
+          <div className="grid gap-4 grid-cols-1 md:grid-cols-5 items-start">
+            <section className="md:col-span-3 rounded-2xl bg-card border p-5">
+              <div className="flex items-baseline justify-between mb-1">
+                <h2 className="font-semibold">Recent payments</h2>
+                {homePays.length > 0 && <button onClick={() => setTab('payments')} className="text-sm font-semibold text-[#8A6216] hover:text-[#5A3418]">See all</button>}
+              </div>
+              {homePays.length === 0 && <p className="text-sm text-muted-foreground py-3">Your payments will show here.</p>}
+              {[...homePays].sort((a, b) => new Date(b.month) - new Date(a.month)).slice(0, 3).map(p => (
+                <div key={p._id} className="flex items-center justify-between gap-3 py-3 border-b last:border-0">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm">{monthName(p.month, { month: 'long', year: 'numeric' })}</p>
+                    <p className={`text-xs ${p.status === 'paid' ? 'text-[#2F6B3A] font-semibold' : 'text-muted-foreground'}`}>
+                      {p.status === 'paid' ? 'Paid in full' : p.amountPaid > 0 ? `Part paid${p.mpesaRefs?.length ? ` · M-Pesa ${p.mpesaRefs[p.mpesaRefs.length - 1]}` : ''}` : 'Not paid yet'}
+                    </p>
+                  </div>
+                  <span className="font-bold text-sm whitespace-nowrap">{amountText(p)}</span>
+                </div>
+              ))}
+            </section>
+
+            <section className="md:col-span-2 rounded-2xl bg-card border p-5 space-y-3">
+              <h2 className="font-semibold">Your home</h2>
+              <div className="flex items-center gap-3">
+                <span className="h-10 w-10 rounded-xl bg-[#F7EBD3] text-[#8A6216] flex items-center justify-center shrink-0"><KeyRound className="h-5 w-5" /></span>
+                <div className="min-w-0 text-sm">
+                  <p className="font-semibold">{activeHome.property?.address?.city} · {kes(rent)} a month</p>
+                  <p className="text-muted-foreground truncate">Landlord: {activeHome.landlord?.name}</p>
+                </div>
+              </div>
+              {activeHome.landlord?.email && (
+                <a href={`mailto:${activeHome.landlord.email}`} className="block text-sm font-semibold text-[#8A6216] hover:text-[#5A3418]">Email {activeHome.landlord?.name?.split(' ')[0]}</a>
+              )}
+              <button onClick={() => { setTab('maintenance'); setShowMaintForm(true) }} className="flex items-center gap-2 text-sm font-semibold text-[#8A6216] hover:text-[#5A3418]">
+                <Wrench className="h-4 w-4" /> Report a repair
+              </button>
+            </section>
+          </div>
+        </motion.div>
+      ) : (
+        applications.length === 0
+          ? <EmptyState icon={<Home className="h-10 w-10" />} message="You haven't applied for a home yet" sub="Browse homes and apply. Your applications and their status will show up here." />
+          : <div className="space-y-4">
+              <p className="text-muted-foreground text-sm">Here is where your applications stand.</p>
+              {applications.map(a => <TenantAppCard key={a._id} a={a} onWithdraw={withdraw} />)}
+            </div>
+      ))}
 
       {/* ── Applications tab ── */}
       {tab === 'applications' && (
@@ -1688,8 +1936,8 @@ function TenantDashboard() {
                       {p.status !== 'paid' && (
                         <Button
                           size="sm"
-                          className="bg-[#4bb543] hover:bg-[#3da037] text-white text-xs h-8 px-2.5 shrink-0"
-                          onClick={() => payViaMpesa(p)}
+                          className="bg-[#2F7A3B] hover:bg-[#276832] text-white text-xs h-8 px-2.5 shrink-0"
+                          onClick={() => payViaMpesa(p, Math.max(0, p.amount - (p.amountPaid || 0)))}
                           disabled={stkLoading === p._id}
                         >
                           <Smartphone className="h-3 w-3 mr-1" />
@@ -1711,17 +1959,17 @@ function TenantDashboard() {
               {/* Submit button / form toggle */}
               {!showMaintForm ? (
                 <Button
-                  className="bg-[#7c4a1e] hover:bg-[#6b3f19] text-white"
+                  className="bg-[#5A3418] hover:bg-[#4A2A12] text-white"
                   onClick={() => setShowMaintForm(true)}
                 >
                   <Plus className="h-4 w-4 mr-2" /> New Request
                 </Button>
               ) : (
-                <Card className="border-[#7c4a1e]/30">
+                <Card className="border-[#5A3418]/30">
                   <CardHeader className="pb-3 pt-4 px-4">
                     <div className="flex items-center justify-between">
                       <CardTitle className="text-base flex items-center gap-2">
-                        <Wrench className="h-4 w-4 text-[#7c4a1e]" /> Report an Issue
+                        <Wrench className="h-4 w-4 text-[#5A3418]" /> Report an Issue
                       </CardTitle>
                       <button onClick={() => setShowMaintForm(false)} className="p-1 rounded hover:bg-muted">
                         <X className="h-4 w-4" />
@@ -1772,7 +2020,7 @@ function TenantDashboard() {
                       </div>
                       <Button
                         type="submit"
-                        className="bg-[#7c4a1e] hover:bg-[#6b3f19] text-white w-full"
+                        className="bg-[#5A3418] hover:bg-[#4A2A12] text-white w-full"
                         disabled={submittingMaint}
                       >
                         {submittingMaint ? 'Submitting…' : 'Submit Request'}
@@ -1824,8 +2072,8 @@ function TenantDashboard() {
                             <img src={r.photo} alt="issue" className="mt-2 rounded-lg w-full max-h-40 object-cover border" />
                           )}
                           {r.landlordNote && (
-                            <div className="mt-2 bg-[#7c4a1e]/5 border border-[#7c4a1e]/20 rounded-lg px-3 py-2">
-                              <p className="text-xs text-[#7c4a1e]">
+                            <div className="mt-2 bg-[#5A3418]/5 border border-[#5A3418]/20 rounded-lg px-3 py-2">
+                              <p className="text-xs text-[#5A3418]">
                                 <span className="font-semibold">Landlord:</span> {r.landlordNote}
                               </p>
                             </div>
@@ -1861,16 +2109,16 @@ function TenantAppCard({ a, onWithdraw }) {
   const stepIndex = a.status === 'pending' ? 1 : 2
 
   const stepColor = (idx) => {
-    if (idx < stepIndex) return 'bg-[#7c4a1e] text-white border-[#7c4a1e]'
+    if (idx < stepIndex) return 'bg-[#5A3418] text-white border-[#5A3418]'
     if (idx === stepIndex) {
       if (a.status === 'approved') return 'bg-green-600 text-white border-green-600'
       if (a.status === 'rejected') return 'bg-red-500 text-white border-red-500'
-      return 'bg-[#7c4a1e] text-white border-[#7c4a1e]'
+      return 'bg-[#5A3418] text-white border-[#5A3418]'
     }
     return 'bg-muted text-muted-foreground border-border'
   }
 
-  const lineColor = (idx) => idx < stepIndex ? 'bg-[#7c4a1e]' : 'bg-border'
+  const lineColor = (idx) => idx < stepIndex ? 'bg-[#5A3418]' : 'bg-border'
 
   const img = a.property?.images?.[0]
 
@@ -1882,8 +2130,8 @@ function TenantAppCard({ a, onWithdraw }) {
           <div className="shrink-0 w-20 h-20 relative overflow-hidden rounded-l-lg">
             {img
               ? <img src={img} alt={a.property?.title} className="w-full h-full object-cover" />
-              : <div className="w-full h-full bg-gradient-to-br from-[#2c1a0e] to-[#7c4a1e]/60 flex items-center justify-center">
-                  <Building2 className="h-5 w-5 text-white/30" />
+              : <div className="w-full h-full bg-[#EFE4D4] flex items-center justify-center">
+                  <Building2 className="h-5 w-5 text-[#6B5B4E]" />
                 </div>
             }
           </div>
@@ -1932,8 +2180,8 @@ function TenantAppCard({ a, onWithdraw }) {
 
         {/* Landlord reply */}
         {a.landlordMessage && (
-          <div className="mx-4 mb-3 bg-[#7c4a1e]/5 border border-[#7c4a1e]/20 rounded-lg p-3">
-            <p className="text-xs font-medium text-[#7c4a1e] mb-1 flex items-center gap-1">
+          <div className="mx-4 mb-3 bg-[#5A3418]/5 border border-[#5A3418]/20 rounded-lg p-3">
+            <p className="text-xs font-medium text-[#5A3418] mb-1 flex items-center gap-1">
               <MessageSquare className="h-3 w-3" /> Landlord replied
             </p>
             <p className="text-sm">"{a.landlordMessage}"</p>
